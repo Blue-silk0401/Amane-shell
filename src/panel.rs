@@ -11,8 +11,11 @@ use crate::hang;
 
 mod alerts;
 mod media;
+mod display;
 pub mod dim;
+pub mod night;
 mod slider;
+mod sound;
 mod toggles;
 mod wifi;
 
@@ -26,6 +29,7 @@ pub const BELL: &str = "\u{f009a}";
 const MICROPHONE: &str = "\u{f036c}";
 const BLUETOOTH: &str = "\u{f00af}";
 const BRIGHTNESS: &str = "\u{f00e0}";
+const NIGHT: &str = "\u{f0594}";
 
 const WIDTH: f32 = 380.0;
 const PADDING: f32 = 16.0;
@@ -49,6 +53,8 @@ const FROM_RIGHT: bool = true;
 enum Page {
     Wifi,
     Alerts,
+    Sound,
+    Display,
 }
 
 pub struct Panel {
@@ -165,6 +171,18 @@ fn open_alerts() {
     open_page(Page::Alerts);
 }
 
+// into the sound tab, which picks the output device
+fn open_sound() {
+    sound::refresh();
+
+    open_page(Page::Sound);
+}
+
+// into the display tab: brightness and the night mode switch
+fn open_display() {
+    open_page(Page::Display);
+}
+
 fn open_page(page: Page) {
     let mut panel = Panel::write();
 
@@ -214,13 +232,11 @@ pub fn scrim() -> LayerWindow {
 }
 
 // every row added up, so the window is exactly as tall as the main page
-fn window_height(has_brightness: bool) -> f32 {
-    let sliders = if has_brightness { 2.0 } else { 1.0 };
-
+fn window_height() -> f32 {
+    // two rows of buttons: the four toggles, then sound and night mode
     PADDING * 2.0
-        + toggles::HEIGHT
-        + slider::HEIGHT * sliders
-        + GAP * sliders
+        + toggles::HEIGHT * 2.0
+        + GAP
         + if media::visible() { media::HEIGHT + GAP } else { 0.0 }
 }
 
@@ -251,9 +267,7 @@ pub fn view() -> LayerWindow {
 
     drop(panel);
 
-    let brightness = brightness_level();
-
-    let height = window_height(brightness.is_some());
+    let height = window_height();
 
     // the tabs have more to show than the main page, so the panel grows for them
     let tab_height = TAB_HEIGHT.max(height);
@@ -300,7 +314,7 @@ pub fn view() -> LayerWindow {
                 .width(INNER)
                 .height(page_height)
                 .translate(-sign * pages * WIDTH, 0.0)
-                .child(main_page(brightness)),
+                .child(main_page()),
         ));
     }
 
@@ -308,6 +322,8 @@ pub fn view() -> LayerWindow {
         let tab = match page {
             Page::Wifi => wifi::view(INNER, page_height),
             Page::Alerts => alerts::view(INNER, page_height),
+            Page::Sound => sound::view(INNER, page_height),
+            Page::Display => display::view(INNER, page_height),
         };
 
         layers.push(Box::new(
@@ -329,24 +345,33 @@ pub fn view() -> LayerWindow {
     window.child(hang::hang(content, WIDTH, panel_height, RADIUS, PADDING, progress, true, false))
 }
 
-fn main_page(brightness: Option<u8>) -> Column {
-    let volume = Audio::read().volume();
-
-    let mut rows: Vec<Box<dyn Widget>> = vec![
-        Box::new(toggle_row()),
-        Box::new(slider::view(VOLUME, volume, INNER, set_volume)),
-    ];
-
-    if let Some(percent) = brightness {
-        rows.push(Box::new(slider::view(BRIGHTNESS, percent, INNER, set_brightness)));
-    }
-
+fn main_page() -> Column {
+    let mut rows: Vec<Box<dyn Widget>> = vec![Box::new(toggle_row()), Box::new(mode_row())];
 
     if media::visible() {
         rows.push(Box::new(media::view(INNER)));
     }
 
     Column::new(rows).gap(GAP)
+}
+
+// sound opens the output device tab, night mode switches the warm tint on and off
+fn mode_row() -> Row {
+    let width = (INNER - GAP) / 2.0;
+
+    // the volume is read on its own lines, so the lock is gone before the row is built
+    let volume = Audio::read().volume();
+    let muted = Audio::read().muted();
+
+    let label = if muted { String::from("Muted") } else { format!("Sound {volume}%") };
+
+    let night_label = if night::on() { "Night on" } else { "Display" };
+
+    Row::new(children![
+        toggles::button(VOLUME, &label, !muted, width, open_sound),
+        toggles::button(NIGHT, night_label, night::on(), width, open_display),
+    ])
+    .gap(GAP)
 }
 
 // wifi, microphone, notifications, bluetooth

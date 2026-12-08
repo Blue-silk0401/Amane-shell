@@ -447,7 +447,7 @@ pub fn reach() -> (f32, f32) {
 const EDGE: f32 = 24.0;
 
 // how far above the middle of the screen the card sits
-const LIFT: f32 = 120.0;
+const LIFT: f32 = 70.0;
 
 /*
  * the calendar as a permanent widget on the desktop: the same month pages,

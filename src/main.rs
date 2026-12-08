@@ -45,6 +45,7 @@ fn main() {
     .window(clipboard::view)
     .window_per_monitor(calendar::widget)
     .window(panel::dim::view)
+    .window(panel::night::view)
     .window(osd::view)
     .lock(lock::view)
     .window_per_monitor(wallpaper::background)
